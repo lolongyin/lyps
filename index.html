@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ling Ying Sudoku Challenge!</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  font-family: system-ui, -apple-system;
+  text-align: center;
+  background: #f0f4f8;
+}
+
+.container {
+  background: white;
+  max-width: 440px;
+  margin: 30px auto;
+  padding: 20px;
+  border-radius: 12px;
+  box-shadow: 0 0 12px rgba(0,0,0,0.15);
+}
+
+h1 { font-size: 26px; }
+
+button {
+  font-size: 18px;
+  padding: 10px 20px;
+  margin: 8px;
+}
+
+/* ===== Example ===== */
+.example {
+  display: flex;
+  justify-content: space-around;
+  margin: 15px 0;
+}
+
+.example-col {
+  display: grid;
+  grid-template-rows: repeat(4, 40px);
+  gap: 4px;
+}
+
+.ex-cell {
+  width: 40px;
+  height: 40px;
+  border: 2px solid black;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+}
+
+.ex-cell.wrong { background: #ffd6d6; }
+
+/* ===== Game Grid ===== */
+#game {
+  display: grid;
+  grid-template-columns: repeat(4, 75px);
+  justify-content: center;
+  margin: 20px auto;
+}
+
+.cell {
+  width: 75px;
+  height: 75px;
+  border: 1px solid #999;
+  background: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cell.fixed { background: #e0e0e0; }
+.cell.wrong { background: #ffd6d6; }
+
+.cell img { width: 60px; height: 60px; }
+
+/* outer frame */
+.cell:nth-child(-n+4) { border-top: 4px solid black; }
+.cell:nth-child(n+13) { border-bottom: 4px solid black; }
+.cell:nth-child(4n+1) { border-left: 4px solid black; }
+.cell:nth-child(4n) { border-right: 4px solid black; }
+
+/* 2x2 separators */
+.cell:nth-child(4n+2) { border-right: 4px solid black; }
+.cell:nth-child(n+5):nth-child(-n+8) { border-bottom: 4px solid black; }
+
+#palette {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 15px;
+}
+
+.pokemon {
+  width: 60px;
+  height: 60px;
+  border: 2px solid #333;
+  border-radius: 8px;
+  background: white;
+}
+
+#result {
+  font-size: 24px;
+  margin-top: 15px;
+  opacity: 0;
+}
+
+.correct, .wrongText {
+  animation: pop 0.4s ease forwards;
+}
+
+.correct { color: green; }
+.wrongText { color: red; }
+
+@keyframes pop {
+  from { transform: scale(0.7); opacity: 0; }
+  to { transform: scale(1.1); opacity: 1; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>Ling Ying Sudoku Challenge!</h1>
+
+<div id="menu">
+  <p>Example</p>
+
+  <div class="example">
+    <div>
+      <div class="example-col">
+        <div class="ex-cell">1</div>
+        <div class="ex-cell">2</div>
+        <div class="ex-cell">3</div>
+        <div class="ex-cell">4</div>
+      </div>
+      <p>✔️</p>
+    </div>
+
+    <div>
+      <div class="example-col">
+        <div class="ex-cell">1</div>
+        <div class="ex-cell wrong">2</div>
+        <div class="ex-cell wrong">2</div>
+        <div class="ex-cell">3</div>
+      </div>
+      <p>❌</p>
+    </div>
+  </div>
+
+  <p>Select Difficulty</p>
+  <button onclick="startGame()">Easy</button>
+  <button onclick="startGame()">Hard</button>
+</div>
+
+<div id="game"></div>
+
+<div id="palette" style="display:none">
+  <img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/25.png" class="pokemon" draggable="true" data-value="1">
+  <img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/4.png" class="pokemon" draggable="true" data-value="2">
+  <img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/7.png" class="pokemon" draggable="true" data-value="3">
+  <img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/1.png" class="pokemon" draggable="true" data-value="4">
+</div>
+
+<div>
+  <button id="submitBtn" onclick="checkAnswer()" style="display:none">Submit</button>
+  <button id="backBtn" onclick="goBack()" style="display:none">Back</button>
+</div>
+
+<div id="result"></div>
+
+</div>
+
+<script>
+const solution = [
+  1,2,3,4,
+  3,4,1,2,
+  2,1,4,3,
+  4,3,2,1
+];
+
+let fixed = [];
+let draggedValue = null;
+
+function startGame() {
+  document.getElementById("menu").style.display = "none";
+  document.getElementById("palette").style.display = "flex";
+  document.getElementById("submitBtn").style.display = "inline-block";
+  document.getElementById("backBtn").style.display = "inline-block";
+  document.getElementById("game").innerHTML = "";
+  document.getElementById("result").innerText = "";
+  document.getElementById("result").className = "";
+
+  fixed = generatePuzzle();
+
+  fixed.forEach((val, i) => {
+    const cell = document.createElement("div");
+    cell.className = "cell";
+
+    if (val !== 0) {
+      cell.classList.add("fixed");
+      cell.innerHTML = pokemonImg(val);
+    } else {
+      cell.addEventListener("dragover", e => e.preventDefault());
+      cell.addEventListener("drop", drop);
+    }
+    document.getElementById("game").appendChild(cell);
+  });
+}
+
+function goBack() {
+  document.getElementById("menu").style.display = "block";
+  document.getElementById("palette").style.display = "none";
+  document.getElementById("submitBtn").style.display = "none";
+  document.getElementById("backBtn").style.display = "none";
+  document.getElementById("game").innerHTML = "";
+  document.getElementById("result").innerText = "";
+}
+
+function generatePuzzle() {
+  let puzzle = [...solution];
+  for (let block = 0; block < 4; block++) {
+    let indices = [];
+    let sr = Math.floor(block / 2) * 2;
+    let sc = (block % 2) * 2;
+    for (let r = 0; r < 2; r++)
+      for (let c = 0; c < 2; c++)
+        indices.push((sr + r) * 4 + (sc + c));
+    indices.sort(() => Math.random() - 0.5)[0];
+    puzzle[indices[0]] = 0;
+  }
+  return puzzle;
+}
+
+document.querySelectorAll(".pokemon").forEach(p => {
+  p.addEventListener("dragstart", () => draggedValue = p.dataset.value);
+});
+
+function drop(e) {
+  e.preventDefault();
+  this.innerHTML = pokemonImg(draggedValue);
+  this.dataset.value = draggedValue;
+}
+
+function pokemonImg(v) {
+  const m = {1:25,2:4,3:7,4:1};
+  return `<img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${m[v]}.png">`;
+}
+
+function checkAnswer() {
+  let ok = true;
+  document.querySelectorAll(".cell").forEach((c,i)=>{
+    c.classList.remove("wrong");
+    if (fixed[i]===0 && Number(c.dataset.value)!==solution[i]) {
+      c.classList.add("wrong");
+      ok=false;
+    }
+  });
+  const r=document.getElementById("result");
+  r.className=ok?"correct":"wrongText";
+  r.innerText=ok?"🎉 Great Job!":"❗ Try Again!";
+}
+</script>
+
+</body>
+</html>
